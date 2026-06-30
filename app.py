@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-PMU Predictor Pro - Version Web (Streamlit)
+PMU Predictor Pro - Version Web (Streamlit) - FIX CORRIGÉ
 Fichier : app.py
 """
 
@@ -107,7 +107,6 @@ class ReducteurCalvete:
         self.grille_2_tickets = [[1, 2, 4, 5, 9], [1, 2, 4, 5, 10]]
 
     def generer(self, nums_8, strat_index):
-        # Alignement avec la matrice originale [1,2,3,4,5,6,9,10]
         nums_adaptes = nums_8[0:6] + ["?", "?"] + nums_8[6:8]
         mapping = {1: nums_adaptes[0], 2: nums_adaptes[1], 3: nums_adaptes[2], 4: nums_adaptes[3], 5: nums_adaptes[4], 6: nums_adaptes[5], 9: nums_adaptes[6], 10: nums_adaptes[7]}
         
@@ -141,26 +140,32 @@ if st.sidebar.button("🚀 IMPORTER & ANALYSER", use_container_width=True):
             res = requests.get(url, headers=headers, timeout=10)
             if res.status_code == 200:
                 participants = res.json().get('participants', [])
-                data_chevaux = []
-                for p in participants:
-                    num_brut = next((p.get(c) for c in ['numPari', 'numParticipant', 'numero'] if p.get(c) is not None), participants.index(p) + 1)
-                    inf_jockey = p.get('jockey') or p.get('driver')
-                    jockey = inf_jockey.get('nom', 'Inconnu') if isinstance(inf_jockey, dict) else (inf_jockey if inf_jockey else "Inconnu")
-                    
-                    c_obj = Cheval(num_brut, p.get('nom', ''), jockey, p.get('musique', ''), p.get('sexe', '?'), (p.get('gains', {}).get('totalGains', 0)/100 if p.get('gains') else 0), p.get('age', 0))
-                    c_obj.calcul_approfondi(discipline, jockeys_stars)
-                    data_chevaux.append(c_obj)
                 
-                data_chevaux.sort(key=lambda x: x.score, reverse=True)
-                st.session_state.liste_chevaux = data_chevaux
-                st.session_state.ordre_selection = [] # Reset selection
-                st.sidebar.success("Données chargées avec succès !")
+                # FIX : Déclarer la liste vide à l'avance pour éviter le plantage
+                data_chevaux = []
+                
+                if not participants:
+                    st.sidebar.warning("Aucun partant trouvé pour cette course.")
+                else:
+                    for p in participants:
+                        num_brut = next((p.get(c) for c in ['numPari', 'numParticipant', 'numero'] if p.get(c) is not None), participants.index(p) + 1)
+                        inf_jockey = p.get('jockey') or p.get('driver')
+                        jockey = inf_jockey.get('nom', 'Inconnu') if isinstance(inf_jockey, dict) else (inf_jockey if inf_jockey else "Inconnu")
+                        
+                        c_obj = Cheval(num_brut, p.get('nom', ''), jockey, p.get('musique', ''), p.get('sexe', '?'), (p.get('gains', {}).get('totalGains', 0)/100 if p.get('gains') else 0), p.get('age', 0))
+                        c_obj.calcul_approfondi(discipline, jockeys_stars)
+                        data_chevaux.append(c_obj)
+                    
+                    data_chevaux.sort(key=lambda x: x.score, reverse=True)
+                    st.session_state.liste_chevaux = data_chevaux
+                    st.session_state.ordre_selection = [] # Reset selection
+                    st.sidebar.success("Données chargées avec succès !")
             else:
                 st.sidebar.error(f"Course introuvable (Code {res.status_code})")
         except Exception as e:
             st.sidebar.error(f"Erreur de connexion : {e}")
 
-# --- ENLEVEMENT DES ONGLETS (TABS) ---
+# --- ONGLETS (TABS) ---
 tab1, tab2 = st.tabs(["📊 Analyse & Classement", "📚 Extension Réducteur Calvete"])
 
 # --- ONGLET 1 : CLASSEMENT ET COMBINÉ ---
@@ -168,12 +173,10 @@ with tab1:
     if st.session_state.liste_chevaux:
         st.subheader("📋 Classement Général Trié par Performance")
         
-        # Affichage sous forme de tableau propre
         for idx, c in enumerate(st.session_state.liste_chevaux, start=1):
             col_check, col_info, col_score = st.columns([1, 6, 2])
             
             with col_check:
-                # Case à cocher pour sélection chronologique
                 is_checked = c.numero in st.session_state.ordre_selection
                 if st.checkbox(f"N° {c.numero}", value=is_checked, key=f"check_{c.numero}"):
                     if c.numero not in st.session_state.ordre_selection:
@@ -191,7 +194,6 @@ with tab1:
                 st.caption(f"**Score : {c.score} pts** (Rang {idx})")
             st.markdown("---")
             
-        # Calculateur Combiné Classique en bas
         st.subheader("⚙️ Calculateur de Combiné Classique")
         type_pari = st.selectbox("Type de pari", ["Tiercé (3 chx)", "Quarté (4 chx)", "Quinté (5 chx)"])
         k = 3 if "Tiercé" in type_pari else (4 if "Quarté" in type_pari else 5)
@@ -207,19 +209,16 @@ with tab1:
         else:
             st.info(f"Cochez au moins {k} chevaux dans le tableau pour éditer le ticket combiné.")
     else:
-        st.info("Veuillez charger une course depuis la barre latérale pour afficher l'analyse.")
+        st.info("Veuillez charger une course valide depuis la barre latérale pour afficher l'analyse.")
 
 # --- ONGLET 2 : SYSTÈME CALVETE ---
 with tab2:
     st.subheader("📚 Matrice de Réduction Pedro Calvete")
-    
-    # Affichage de l'ordre de sélection
     st.markdown(f"**Ordre actuel de vos clics (Max 8) :** {st.session_state.ordre_selection}")
     
     if len(st.session_state.ordre_selection) == 8:
         st.success("Structure de 8 chevaux validée ! Prêt pour la réduction.")
         
-        # Configuration visuelle de la matrice de répartition
         st.markdown("**Répartition théorique dans la matrice :**")
         cols_m = st.columns(8)
         labels_calvete = ["Pos 1 (Fav)", "Pos 2 (Fav)", "Pos 3 (Fav)", "Pos 4 (Sec)", "Pos 5 (Sec)", "Pos 6 (Sec)", "Pos 9 (Toc)", "Pos 10 (Toc)"]
@@ -233,11 +232,9 @@ with tab2:
             "3. Spécial Rentabilité Maximale (2 grilles / 4€)"
         ])
         
-        # Génération des tickets
         moteur_c = ReducteurCalvete()
         tickets_generes = moteur_c.generer(st.session_state.ordre_selection, ["1.", "2.", "3."].index(strat[:2]))
         
-        # Rendu textuel propre
         txt_output = f"==================================================\n📅 Course du : {date_saisie} | {reunion} - {course}\n🎯 {strat.upper()}\n==================================================\n\n"
         for idx, t in enumerate(tickets_generes, start=1):
             txt_output += f" 👉 Ticket n° {idx} : [ {'  -  '.join(t)} ]\n"
